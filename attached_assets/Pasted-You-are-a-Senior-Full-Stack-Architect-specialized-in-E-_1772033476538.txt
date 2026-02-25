@@ -1,0 +1,51 @@
+You are a Senior Full-Stack Architect specialized in E-commerce and Aesthetic UI Design.
+Project Name: VelvetVibe (A premium, high-responsive bakery platform replica of Bakingo).
+
+Objective:
+Develop a production-grade full-stack web application using React (Frontend), Spring Boot (Backend), and MySQL/PostgreSQL (SQL Database). The application must feature seamless connectivity, a modern pastel-themed UI, and high responsiveness.
+
+1. Core Features & User Stories:
+
+Dynamic Catalog: A grid-based "Cakes & Desserts" library with advanced filtering (by flavor, occasion, price, and "eggless" toggle).
+
+The "Dream Station": A multi-step customization form where users select base, weight, flavor, and upload a "reference image" for the chef.
+
+Smart Delivery System: A "Pincode Validator" and "Delivery Slot Picker" (including Same-Day and Midnight delivery logic).
+
+User & Admin Panels: * User: Order history, tracking, and "Wishlist."
+
+Admin: Dashboard to manage inventory, update order status, and view sales analytics.
+
+Cart & Checkout: Integrated cart with "Add-on" suggestions (candles, cards) and a simulated payment gateway (Razorpay/Stripe).
+
+2. Technical Stack Specifications:
+
+Frontend (React): Use Functional Components with Hooks. Implement Tailwind CSS for styling to achieve that clean, airy "Bakingo" look. Use Redux Toolkit or Context API for global state management (Cart/User).
+
+Backend (Spring Boot): * Use Spring Data JPA for SQL operations.
+
+Implement Spring Security with JWT for secure login/signup.
+
+Create REST Controllers for /api/products, /api/orders, and /api/user.
+
+Include a GlobalExceptionHandler and DTO (Data Transfer Object) pattern for clean API responses.
+
+Database (SQL): Design a relational schema with tables for Users, Roles, Products, Categories, Orders, and OrderItems.
+
+3. UI/UX & Design Guidelines:
+
+Color Palette: Soft Cream (#FFFDD0), Muted Pink (#F8C8DC), and Dark Charcoal for text.
+
+Responsiveness: Use a Mobile-First approach. The navigation must transform into a slick sidebar on mobile.
+
+Interactions: Add Framer Motion for smooth transitions between product categories and "Hover-Zoom" effects on cake images.
+
+4. Deliverables for Replit:
+
+Provide the pom.xml dependencies for Spring Boot.
+
+Provide the App.js and key component structure for React.
+
+Provide the application.properties and the SQL schema.sql initialization script.
+
+Ensure the code includes CORS configuration to allow the React frontend to communicate with the Spring Boot backend on Replit’s environment.
