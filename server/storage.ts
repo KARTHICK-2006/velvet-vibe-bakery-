@@ -1,14 +1,17 @@
 import { db } from "./db";
 import {
-  users, products, orders, orderItems, wishlists,
+  users, products, orders, orderItems, wishlists, bakeries, reviews, messages,
   type User, type InsertUser,
   type Product, type InsertProduct,
   type Order, type InsertOrder,
   type OrderItem, type InsertOrderItem,
   type Wishlist, type InsertWishlist,
-  type CheckoutRequest, type OrderWithItems
+  type CheckoutRequest, type OrderWithItems,
+  type Bakery, type InsertBakery,
+  type Review, type InsertReview,
+  type Message, type InsertMessage
 } from "@shared/schema";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, or, sql } from "drizzle-orm";
 
 export interface IStorage {
   // Auth
@@ -16,23 +19,36 @@ export interface IStorage {
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
 
+  // Bakeries
+  getBakeries(city?: string, pincode?: string): Promise<Bakery[]>;
+  getBakery(id: number): Promise<Bakery | undefined>;
+  getBakeryByUserId(userId: number): Promise<Bakery | undefined>;
+  createBakery(bakery: InsertBakery): Promise<Bakery>;
+  updateBakery(id: number, bakery: Partial<InsertBakery>): Promise<Bakery>;
+
   // Products
-  getProducts(): Promise<Product[]>;
+  getProducts(bakeryId?: number): Promise<Product[]>;
   getProduct(id: number): Promise<Product | undefined>;
   createProduct(product: InsertProduct): Promise<Product>;
+  updateProduct(id: number, product: Partial<InsertProduct>): Promise<Product>;
 
   // Orders
   getOrdersByUser(userId: number): Promise<OrderWithItems[]>;
-  getAllOrders(): Promise<OrderWithItems[]>;
+  getOrdersByBakery(bakeryId: number): Promise<OrderWithItems[]>;
   createOrder(userId: number, req: CheckoutRequest): Promise<OrderWithItems>;
   updateOrderStatus(orderId: number, status: string): Promise<Order | undefined>;
+
+  // Reviews
+  getReviewsByBakery(bakeryId: number): Promise<Review[]>;
+  createReview(review: InsertReview): Promise<Review>;
+
+  // Chat
+  getMessages(userId1: number, userId2: number): Promise<Message[]>;
+  createMessage(message: InsertMessage): Promise<Message>;
 
   // Wishlist
   getUserWishlist(userId: number): Promise<Product[]>;
   toggleWishlist(userId: number, productId: number): Promise<boolean>;
-
-  // Admin
-  getAnalytics(): Promise<any>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -51,7 +67,35 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async getProducts(): Promise<Product[]> {
+  async getBakeries(city?: string, pincode?: string): Promise<Bakery[]> {
+    let query = db.select().from(bakeries);
+    if (city) return await query.where(eq(bakeries.city, city));
+    if (pincode) return await query.where(eq(bakeries.pincode, pincode));
+    return await query;
+  }
+
+  async getBakery(id: number): Promise<Bakery | undefined> {
+    const [bakery] = await db.select().from(bakeries).where(eq(bakeries.id, id));
+    return bakery;
+  }
+
+  async getBakeryByUserId(userId: number): Promise<Bakery | undefined> {
+    const [bakery] = await db.select().from(bakeries).where(eq(bakeries.userId, userId));
+    return bakery;
+  }
+
+  async createBakery(bakery: InsertBakery): Promise<Bakery> {
+    const [created] = await db.insert(bakeries).values(bakery).returning();
+    return created;
+  }
+
+  async updateBakery(id: number, bakery: Partial<InsertBakery>): Promise<Bakery> {
+    const [updated] = await db.update(bakeries).set(bakery).where(eq(bakeries.id, id)).returning();
+    return updated;
+  }
+
+  async getProducts(bakeryId?: number): Promise<Product[]> {
+    if (bakeryId) return await db.select().from(products).where(eq(products.bakeryId, bakeryId));
     return await db.select().from(products);
   }
 
@@ -65,14 +109,19 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
+  async updateProduct(id: number, product: Partial<InsertProduct>): Promise<Product> {
+    const [updated] = await db.update(products).set(product).where(eq(products.id, id)).returning();
+    return updated;
+  }
+
   async getOrdersByUser(userId: number): Promise<OrderWithItems[]> {
     const userOrders = await db.select().from(orders).where(eq(orders.userId, userId)).orderBy(desc(orders.createdAt));
     return this._fetchItemsForOrders(userOrders);
   }
 
-  async getAllOrders(): Promise<OrderWithItems[]> {
-    const allOrders = await db.select().from(orders).orderBy(desc(orders.createdAt));
-    return this._fetchItemsForOrders(allOrders);
+  async getOrdersByBakery(bakeryId: number): Promise<OrderWithItems[]> {
+    const bakeryOrders = await db.select().from(orders).where(eq(orders.bakeryId, bakeryId)).orderBy(desc(orders.createdAt));
+    return this._fetchItemsForOrders(bakeryOrders);
   }
 
   private async _fetchItemsForOrders(orderList: Order[]): Promise<OrderWithItems[]> {
@@ -83,23 +132,27 @@ export class DatabaseStorage implements IStorage {
         const [product] = await db.select().from(products).where(eq(products.id, item.productId));
         return { ...item, product };
       }));
-      result.push({ ...o, items: itemsWithProduct });
+      const [bakery] = await db.select().from(bakeries).where(eq(bakeries.id, o.bakeryId));
+      const [user] = await db.select().from(users).where(eq(users.id, o.userId));
+      result.push({ ...o, items: itemsWithProduct, bakery, user });
     }
     return result;
   }
 
   async createOrder(userId: number, req: CheckoutRequest): Promise<OrderWithItems> {
-    // Calculate total amount
     let totalAmount = 0;
     for (const item of req.items) {
       totalAmount += Number(item.price) * item.quantity;
     }
+    const commissionAmount = totalAmount * 0.10; // 10% Platform Commission
 
     const [order] = await db.insert(orders).values({
       ...req.order,
       userId,
+      bakeryId: req.bakeryId,
       totalAmount: totalAmount.toString(),
-      status: "pending",
+      commissionAmount: commissionAmount.toString(),
+      status: "Received",
     }).returning();
 
     const createdItems = [];
@@ -116,15 +169,38 @@ export class DatabaseStorage implements IStorage {
       return { ...item, product };
     }));
 
-    return { ...order, items: itemsWithProduct };
+    const [bakery] = await db.select().from(bakeries).where(eq(bakeries.id, order.bakeryId));
+    const [user] = await db.select().from(users).where(eq(users.id, order.userId));
+
+    return { ...order, items: itemsWithProduct, bakery, user };
   }
 
   async updateOrderStatus(orderId: number, status: string): Promise<Order | undefined> {
-    const [updated] = await db.update(orders)
-      .set({ status })
-      .where(eq(orders.id, orderId))
-      .returning();
+    const [updated] = await db.update(orders).set({ status }).where(eq(orders.id, orderId)).returning();
     return updated;
+  }
+
+  async getReviewsByBakery(bakeryId: number): Promise<Review[]> {
+    return await db.select().from(reviews).where(eq(reviews.bakeryId, bakeryId)).orderBy(desc(reviews.createdAt));
+  }
+
+  async createReview(review: InsertReview): Promise<Review> {
+    const [created] = await db.insert(reviews).values(review).returning();
+    return created;
+  }
+
+  async getMessages(userId1: number, userId2: number): Promise<Message[]> {
+    return await db.select().from(messages).where(
+      or(
+        and(eq(messages.senderId, userId1), eq(messages.receiverId, userId2)),
+        and(eq(messages.senderId, userId2), eq(messages.receiverId, userId1))
+      )
+    ).orderBy(desc(messages.createdAt));
+  }
+
+  async createMessage(message: InsertMessage): Promise<Message> {
+    const [created] = await db.insert(messages).values(message).returning();
+    return created;
   }
 
   async getUserWishlist(userId: number): Promise<Product[]> {
@@ -148,32 +224,6 @@ export class DatabaseStorage implements IStorage {
       await db.insert(wishlists).values({ userId, productId });
       return true;
     }
-  }
-
-  async getAnalytics(): Promise<any> {
-    const allOrders = await db.select().from(orders);
-    const totalOrders = allOrders.length;
-    const totalRevenue = allOrders.reduce((sum, order) => sum + Number(order.totalAmount), 0);
-    
-    // Group by date
-    const salesMap = new Map<string, number>();
-    allOrders.forEach(o => {
-      if (o.createdAt) {
-        const date = o.createdAt.toISOString().split('T')[0];
-        salesMap.set(date, (salesMap.get(date) || 0) + Number(o.totalAmount));
-      }
-    });
-    
-    const salesByDay = Array.from(salesMap.entries()).map(([date, amount]) => ({ date, amount })).slice(-7);
-
-    const recentOrders = await db.select().from(orders).orderBy(desc(orders.createdAt)).limit(5);
-
-    return {
-      totalRevenue: totalRevenue.toFixed(2),
-      totalOrders,
-      recentOrders,
-      salesByDay
-    };
   }
 }
 

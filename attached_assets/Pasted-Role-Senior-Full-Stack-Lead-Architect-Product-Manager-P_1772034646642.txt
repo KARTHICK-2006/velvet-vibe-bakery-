@@ -1,0 +1,40 @@
+Role: Senior Full-Stack Lead Architect & Product Manager.
+Project: VelvetVibe – A multi-vendor bakery marketplace (Spring Boot + React + SQL).
+
+1. Core Logic & Localization:
+
+Currency: All pricing, tax calculations, and invoices must be in Indian Rupees (₹). Ensure the frontend uses Intl.NumberFormat('en-IN').
+
+Role-Based Access Control (RBAC): Use Spring Security to define two distinct roles: ROLE_CUSTOMER and ROLE_BUSINESS.
+
+2. The Business (Bakery Owner) Dashboard:
+
+Inventory Management: Features to Add/Edit/Delete cakes. Include a "Toggle Switch" for Out of Stock and Shop Status (Open/On Leave).
+
+Business Profile: Fields for GSTIN, FSSAI number (for authenticity), Shop Location (Google Maps integration), and Contact Details.
+
+Order Management: A real-time kanban board to move orders from "Received" → "Baking" → "Out for Delivery" → "Delivered."
+
+3. The Customer Experience:
+
+Location-Based Discovery: Filter bakeries based on the user's current city or Pincode.
+
+Direct Chat: A real-time Chat Box using WebSockets (STOMP/SockJS) for customers to ask owners about customization or delivery updates.
+
+Review System: Customers can leave ratings and photos specifically for the bakery they ordered from.
+
+4. Advanced Features (The "Extra Mile"):
+
+Delivery Radius Logic: Logic in the backend to calculate if a bakery services a specific customer's Pincode.
+
+Commission Engine: A hidden logic for the platform (VelvetVibe) to take a % cut from every sale before the vendor's payout.
+
+Notifications: Simple toast notifications for "New Order" (for owners) and "Order Accepted" (for customers).
+
+5. Technical Implementation Details:
+
+Backend (Spring Boot): Create an User entity with a type field (Customer/Business). Use One-to-Many relationships between Business and Products.
+
+Frontend (React): Create a Protected Route system. If a user is logged in as "Business," they should never see the "Add to Cart" button; they should see "Edit Product."
+
+Database (SQL): Add a store_status (BOOLEAN) and location_coords (POINT or String) to the Bakery table.

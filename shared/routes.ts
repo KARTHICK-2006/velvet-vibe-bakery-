@@ -4,11 +4,17 @@ import {
   insertProductSchema, 
   insertOrderSchema, 
   checkoutRequestSchema,
+  insertBakerySchema,
+  insertReviewSchema,
+  insertMessageSchema,
   products,
   orders,
   users,
   orderItems,
-  wishlists
+  wishlists,
+  bakeries,
+  reviews,
+  messages
 } from './schema';
 
 export const errorSchemas = {
@@ -60,11 +66,52 @@ export const api = {
       }
     }
   },
+  bakeries: {
+    list: {
+      method: 'GET' as const,
+      path: '/api/bakeries' as const,
+      input: z.object({
+        city: z.string().optional(),
+        pincode: z.string().optional(),
+        search: z.string().optional(),
+      }).optional(),
+      responses: {
+        200: z.array(z.custom<typeof bakeries.$inferSelect>()),
+      }
+    },
+    get: {
+      method: 'GET' as const,
+      path: '/api/bakeries/:id' as const,
+      responses: {
+        200: z.custom<typeof bakeries.$inferSelect>(),
+        404: errorSchemas.notFound,
+      }
+    },
+    mine: {
+      method: 'GET' as const,
+      path: '/api/my-bakery' as const,
+      responses: {
+        200: z.custom<typeof bakeries.$inferSelect>(),
+        401: errorSchemas.unauthorized,
+        404: errorSchemas.notFound,
+      }
+    },
+    update: {
+      method: 'PATCH' as const,
+      path: '/api/my-bakery' as const,
+      input: insertBakerySchema.partial(),
+      responses: {
+        200: z.custom<typeof bakeries.$inferSelect>(),
+        401: errorSchemas.unauthorized,
+      }
+    }
+  },
   products: {
     list: {
       method: 'GET' as const,
       path: '/api/products' as const,
       input: z.object({
+        bakeryId: z.coerce.number().optional(),
         category: z.string().optional(),
         flavor: z.string().optional(),
         occasion: z.string().optional(),
@@ -90,6 +137,16 @@ export const api = {
       responses: {
         201: z.custom<typeof products.$inferSelect>(),
         401: errorSchemas.unauthorized,
+      }
+    },
+    update: {
+      method: 'PATCH' as const,
+      path: '/api/products/:id' as const,
+      input: insertProductSchema.partial(),
+      responses: {
+        200: z.custom<typeof products.$inferSelect>(),
+        401: errorSchemas.unauthorized,
+        404: errorSchemas.notFound,
       }
     }
   },
@@ -123,6 +180,44 @@ export const api = {
       }
     }
   },
+  reviews: {
+    list: {
+      method: 'GET' as const,
+      path: '/api/reviews' as const,
+      input: z.object({ bakeryId: z.coerce.number() }),
+      responses: {
+        200: z.array(z.custom<typeof reviews.$inferSelect>()),
+      }
+    },
+    create: {
+      method: 'POST' as const,
+      path: '/api/reviews' as const,
+      input: insertReviewSchema,
+      responses: {
+        201: z.custom<typeof reviews.$inferSelect>(),
+        401: errorSchemas.unauthorized,
+      }
+    }
+  },
+  chat: {
+    list: {
+      method: 'GET' as const,
+      path: '/api/messages/:otherUserId' as const,
+      responses: {
+        200: z.array(z.custom<typeof messages.$inferSelect>()),
+        401: errorSchemas.unauthorized,
+      }
+    },
+    send: {
+      method: 'POST' as const,
+      path: '/api/messages' as const,
+      input: insertMessageSchema,
+      responses: {
+        201: z.custom<typeof messages.$inferSelect>(),
+        401: errorSchemas.unauthorized,
+      }
+    }
+  },
   wishlist: {
     list: {
       method: 'GET' as const,
@@ -138,21 +233,6 @@ export const api = {
       input: z.object({ productId: z.number() }),
       responses: {
         200: z.object({ isWishlisted: z.boolean() }),
-        401: errorSchemas.unauthorized,
-      }
-    }
-  },
-  admin: {
-    analytics: {
-      method: 'GET' as const,
-      path: '/api/admin/analytics' as const,
-      responses: {
-        200: z.object({
-          totalRevenue: z.string(),
-          totalOrders: z.number(),
-          recentOrders: z.array(z.any()),
-          salesByDay: z.array(z.object({ date: z.string(), amount: z.number() }))
-        }),
         401: errorSchemas.unauthorized,
       }
     }
