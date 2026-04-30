@@ -18,13 +18,13 @@ export function useProducts(filters?: ProductFilters) {
           }
         });
       }
-      
+
       const queryString = params.toString();
       const url = `${api.products.list.path}${queryString ? `?${queryString}` : ''}`;
-      
+
       const res = await fetch(url, { credentials: "include" });
       if (!res.ok) throw new Error("Failed to fetch products");
-      
+
       return api.products.list.responses[200].parse(await res.json());
     },
   });
@@ -38,16 +38,31 @@ export function useProduct(id: number) {
       const res = await fetch(url, { credentials: "include" });
       if (res.status === 404) return null;
       if (!res.ok) throw new Error("Failed to fetch product");
-      
+
       return api.products.get.responses[200].parse(await res.json());
     },
     enabled: !!id,
   });
 }
 
+export function useProductBySlug(slug: string) {
+  return useQuery({
+    queryKey: [api.products.getBySlug.path, slug],
+    queryFn: async () => {
+      const url = buildUrl(api.products.getBySlug.path, { slug });
+      const res = await fetch(url, { credentials: "include" });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error("Failed to fetch product by slug");
+
+      return api.products.getBySlug.responses[200].parse(await res.json());
+    },
+    enabled: !!slug,
+  });
+}
+
 export function useCreateProduct() {
   const queryClient = useQueryClient();
-  
+
   return useMutation({
     mutationFn: async (data: CreateProductInput) => {
       const res = await fetch(api.products.create.path, {
@@ -56,7 +71,7 @@ export function useCreateProduct() {
         body: JSON.stringify(data),
         credentials: "include",
       });
-      
+
       if (!res.ok) throw new Error("Failed to create product");
       return api.products.create.responses[201].parse(await res.json());
     },

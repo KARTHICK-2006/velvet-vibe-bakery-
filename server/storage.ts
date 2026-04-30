@@ -1,6 +1,6 @@
 import { db } from "./db";
 import {
-  users, products, orders, orderItems, wishlists, bakeries, reviews, messages,
+  users, products, orders, orderItems, wishlists, bakeries, reviews, messages, customOrders,
   type User, type InsertUser,
   type Product, type InsertProduct,
   type Order, type InsertOrder,
@@ -9,9 +9,11 @@ import {
   type CheckoutRequest, type OrderWithItems,
   type Bakery, type InsertBakery,
   type Review, type InsertReview,
-  type Message, type InsertMessage
+  type Message, type InsertMessage,
+  type CustomOrder, type InsertCustomOrder
 } from "@shared/schema";
 import { eq, and, desc, or, sql } from "drizzle-orm";
+import { generateSlug } from "@shared/slug-util";
 
 export interface IStorage {
   // Auth
@@ -27,10 +29,17 @@ export interface IStorage {
   updateBakery(id: number, bakery: Partial<InsertBakery>): Promise<Bakery>;
 
   // Products
-  getProducts(bakeryId?: number): Promise<Product[]>;
+  getProducts(filters?: {
+    bakeryId?: number;
+    category?: string;
+    isEggless?: boolean;
+    search?: string;
+  }): Promise<Product[]>;
   getProduct(id: number): Promise<Product | undefined>;
+  getProductBySlug(slug: string): Promise<Product | undefined>;
   createProduct(product: InsertProduct): Promise<Product>;
   updateProduct(id: number, product: Partial<InsertProduct>): Promise<Product>;
+
 
   // Orders
   getOrdersByUser(userId: number): Promise<OrderWithItems[]>;
@@ -49,6 +58,10 @@ export interface IStorage {
   // Wishlist
   getUserWishlist(userId: number): Promise<Product[]>;
   toggleWishlist(userId: number, productId: number): Promise<boolean>;
+
+  // Custom Orders
+  getCustomOrder(orderId: number): Promise<CustomOrder | undefined>;
+  createCustomOrder(orderId: number, custom: InsertCustomOrder): Promise<CustomOrder>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -94,9 +107,36 @@ export class DatabaseStorage implements IStorage {
     return updated;
   }
 
-  async getProducts(bakeryId?: number): Promise<Product[]> {
-    if (bakeryId) return await db.select().from(products).where(eq(products.bakeryId, bakeryId));
-    return await db.select().from(products);
+  async getProducts(filters?: {
+    bakeryId?: number;
+    category?: string;
+    isEggless?: boolean;
+    search?: string;
+  }): Promise<Product[]> {
+    let query = db.select().from(products);
+    const conditions = [];
+
+    if (filters?.bakeryId) {
+      conditions.push(eq(products.bakeryId, filters.bakeryId));
+    }
+
+    if (filters?.category && filters.category !== "All") {
+      conditions.push(sql`lower(${products.category}) = ${filters.category.toLowerCase()}`);
+    }
+
+    if (filters?.isEggless) {
+      conditions.push(eq(products.isEggless, true));
+    }
+
+    if (filters?.search) {
+      conditions.push(sql`lower(${products.name}) LIKE ${'%' + filters.search.toLowerCase() + '%'}`);
+    }
+
+    if (conditions.length > 0) {
+      return await query.where(and(...conditions));
+    }
+
+    return await query;
   }
 
   async getProduct(id: number): Promise<Product | undefined> {
@@ -104,8 +144,14 @@ export class DatabaseStorage implements IStorage {
     return product;
   }
 
+  async getProductBySlug(slug: string): Promise<Product | undefined> {
+    const [product] = await db.select().from(products).where(eq(products.slug, slug));
+    return product;
+  }
+
   async createProduct(product: InsertProduct): Promise<Product> {
-    const [created] = await db.insert(products).values(product).returning();
+    const productSlug = generateSlug(product.name);
+    const [created] = await db.insert(products).values({ ...product, slug: productSlug }).returning();
     return created;
   }
 
@@ -134,7 +180,8 @@ export class DatabaseStorage implements IStorage {
       }));
       const [bakery] = await db.select().from(bakeries).where(eq(bakeries.id, o.bakeryId));
       const [user] = await db.select().from(users).where(eq(users.id, o.userId));
-      result.push({ ...o, items: itemsWithProduct, bakery, user });
+      const [customOrderData] = await db.select().from(customOrders).where(eq(customOrders.orderId, o.id));
+      result.push({ ...o, items: itemsWithProduct, bakery, user, customOrder: customOrderData });
     }
     return result;
   }
@@ -216,7 +263,7 @@ export class DatabaseStorage implements IStorage {
   async toggleWishlist(userId: number, productId: number): Promise<boolean> {
     const [existing] = await db.select().from(wishlists)
       .where(and(eq(wishlists.userId, userId), eq(wishlists.productId, productId)));
-    
+
     if (existing) {
       await db.delete(wishlists).where(eq(wishlists.id, existing.id));
       return false;
@@ -224,6 +271,16 @@ export class DatabaseStorage implements IStorage {
       await db.insert(wishlists).values({ userId, productId });
       return true;
     }
+  }
+
+  async getCustomOrder(orderId: number): Promise<CustomOrder | undefined> {
+    const [custom] = await db.select().from(customOrders).where(eq(customOrders.orderId, orderId));
+    return custom;
+  }
+
+  async createCustomOrder(orderId: number, custom: InsertCustomOrder): Promise<CustomOrder> {
+    const [created] = await db.insert(customOrders).values({ ...custom, orderId }).returning();
+    return created;
   }
 }
 

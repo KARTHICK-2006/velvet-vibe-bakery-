@@ -1,6 +1,11 @@
-node_modules
-dist
+.env
+.env.local
+client/.env.local
+node_modules/
+dist/
+target/
+uploads/*
+!uploads/.gitkeep
+*.log
+tsc_*.txt
 .DS_Store
-server/public
-vite.config.ts.*
-*.tar.gz

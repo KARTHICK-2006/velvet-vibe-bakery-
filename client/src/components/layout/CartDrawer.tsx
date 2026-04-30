@@ -2,6 +2,7 @@ import { useCart } from "@/store/use-cart";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ShoppingBag, X, Plus, Minus, ArrowRight } from "lucide-react";
 import { useLocation } from "wouter";
+import { formatCurrency } from "@/lib/currency";
 
 export function CartDrawer() {
   const { items, isOpen, setIsOpen, updateQuantity, removeItem, getCartTotal } = useCart();
@@ -30,7 +31,7 @@ export function CartDrawer() {
               </div>
               <p className="text-lg font-medium">Your cart is empty</p>
               <p className="text-sm">Looks like you haven't made your choice yet.</p>
-              <button 
+              <button
                 onClick={() => setIsOpen(false)}
                 className="mt-4 px-6 py-2 rounded-full bg-primary/20 text-primary font-medium hover:bg-primary/30 transition-colors"
               >
@@ -42,9 +43,9 @@ export function CartDrawer() {
               {items.map((item, index) => (
                 <div key={`${item.product.id}-${index}`} className="flex gap-4 bg-card p-3 rounded-2xl shadow-sm border border-border/50">
                   <div className="w-20 h-20 rounded-xl overflow-hidden bg-muted flex-shrink-0">
-                    <img 
-                      src={item.product.imageUrl} 
-                      alt={item.product.name} 
+                    <img
+                      src={item.product.imageUrl}
+                      alt={item.product.name}
                       className="w-full h-full object-cover"
                     />
                   </div>
@@ -52,7 +53,7 @@ export function CartDrawer() {
                     <div>
                       <div className="flex justify-between items-start">
                         <h4 className="font-medium text-foreground line-clamp-1">{item.product.name}</h4>
-                        <button 
+                        <button
                           onClick={() => removeItem(item.product.id)}
                           className="text-muted-foreground hover:text-destructive transition-colors p-1"
                         >
@@ -70,17 +71,17 @@ export function CartDrawer() {
                     </div>
                     <div className="flex justify-between items-center mt-2">
                       <p className="font-semibold text-foreground">
-                        ${Number(item.product.price).toFixed(2)}
+                        {formatCurrency(item.product.price)}
                       </p>
                       <div className="flex items-center gap-3 bg-background rounded-full px-2 py-1 border border-border/50">
-                        <button 
+                        <button
                           onClick={() => updateQuantity(item.product.id, item.quantity - 1)}
                           className="text-muted-foreground hover:text-foreground"
                         >
                           <Minus className="w-3 h-3" />
                         </button>
                         <span className="text-sm font-medium w-4 text-center">{item.quantity}</span>
-                        <button 
+                        <button
                           onClick={() => updateQuantity(item.product.id, item.quantity + 1)}
                           className="text-muted-foreground hover:text-foreground"
                         >
@@ -100,7 +101,7 @@ export function CartDrawer() {
             <div className="space-y-3 mb-6">
               <div className="flex justify-between text-sm text-muted-foreground">
                 <span>Subtotal</span>
-                <span>${getCartTotal().toFixed(2)}</span>
+                <span>{formatCurrency(getCartTotal())}</span>
               </div>
               <div className="flex justify-between text-sm text-muted-foreground">
                 <span>Delivery</span>
@@ -108,11 +109,11 @@ export function CartDrawer() {
               </div>
               <div className="border-t border-border/50 pt-3 flex justify-between font-serif font-bold text-lg text-foreground">
                 <span>Total</span>
-                <span>${getCartTotal().toFixed(2)}</span>
+                <span>{formatCurrency(getCartTotal())}</span>
               </div>
             </div>
-            
-            <button 
+
+            <button
               onClick={handleCheckout}
               className="w-full py-4 rounded-xl font-bold text-lg bg-gradient-to-r from-primary to-primary-hover text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 flex items-center justify-center gap-2 group"
             >

@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { 
-  insertUserSchema, 
-  insertProductSchema, 
-  insertOrderSchema, 
+import {
+  insertUserSchema,
+  insertProductSchema,
+  insertOrderSchema,
   checkoutRequestSchema,
   insertBakerySchema,
   insertReviewSchema,
@@ -125,6 +125,14 @@ export const api = {
     get: {
       method: 'GET' as const,
       path: '/api/products/:id' as const,
+      responses: {
+        200: z.custom<typeof products.$inferSelect>(),
+        404: errorSchemas.notFound,
+      },
+    },
+    getBySlug: {
+      method: 'GET' as const,
+      path: '/api/products/slug/:slug' as const,
       responses: {
         200: z.custom<typeof products.$inferSelect>(),
         404: errorSchemas.notFound,

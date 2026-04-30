@@ -14,25 +14,28 @@ import Checkout from "@/pages/Checkout";
 import Profile from "@/pages/Profile";
 import AdminDashboard from "@/pages/AdminDashboard";
 import Auth from "@/pages/Auth";
+import PartnerLogin from "@/pages/PartnerLogin";
+import PartnerDashboard from "@/pages/PartnerDashboard";
+
+import { ProtectedRoute } from "./lib/protected-route";
 
 function Router() {
-  const [location] = useLocation();
-  const isAuthPage = location === "/auth";
-
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
-      {!isAuthPage && <Navbar />}
-      {!isAuthPage && <CartDrawer />}
-      
+      <Navbar />
+      <CartDrawer />
+
       <main className="flex-1">
         <Switch>
           <Route path="/" component={Home} />
-          <Route path="/product/:id" component={ProductDetails} />
+          <Route path="/product/:slug" component={ProductDetails} />
           <Route path="/dream-station" component={DreamStation} />
           <Route path="/checkout" component={Checkout} />
-          <Route path="/profile" component={Profile} />
-          <Route path="/admin" component={AdminDashboard} />
+          <ProtectedRoute path="/profile" component={Profile} />
+          <ProtectedRoute path="/admin" component={AdminDashboard} requiredRole="ROLE_ADMIN" />
           <Route path="/auth" component={Auth} />
+          <Route path="/partner/login" component={PartnerLogin} />
+          <ProtectedRoute path="/dashboard" component={PartnerDashboard} requiredRole="ROLE_BUSINESS" />
           <Route component={NotFound} />
         </Switch>
       </main>

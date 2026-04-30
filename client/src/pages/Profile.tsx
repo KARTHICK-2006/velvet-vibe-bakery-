@@ -6,15 +6,16 @@ import { useAuth, useLogout } from "@/hooks/use-auth";
 import { useOrders } from "@/hooks/use-orders";
 import { useWishlist } from "@/hooks/use-wishlist";
 import { ProductCard } from "@/components/ui/ProductCard";
+import { formatCurrency } from "@/lib/currency";
 
 export default function Profile() {
   const { user, isLoading: authLoading } = useAuth();
   const [, setLocation] = useLocation();
   const logout = useLogout();
-  
+
   // Get tab from URL params if present, otherwise default to 'orders'
   const [activeTab, setActiveTab] = useState<'orders' | 'wishlist'>('orders');
-  
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('tab') === 'wishlist') setActiveTab('wishlist');
@@ -36,9 +37,9 @@ export default function Profile() {
   return (
     <div className="min-h-screen bg-background py-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
+
         <div className="flex flex-col md:flex-row gap-8">
-          
+
           {/* Sidebar */}
           <div className="w-full md:w-80 flex-shrink-0">
             <div className="bg-card rounded-3xl p-6 shadow-sm border border-border/50 sticky top-24">
@@ -53,27 +54,25 @@ export default function Profile() {
               </div>
 
               <nav className="space-y-2">
-                <button 
+                <button
                   onClick={() => setActiveTab('orders')}
-                  className={`w-full flex items-center justify-between p-4 rounded-xl transition-colors ${
-                    activeTab === 'orders' ? 'bg-primary/10 text-primary font-bold' : 'hover:bg-muted text-muted-foreground'
-                  }`}
+                  className={`w-full flex items-center justify-between p-4 rounded-xl transition-colors ${activeTab === 'orders' ? 'bg-primary/10 text-primary font-bold' : 'hover:bg-muted text-muted-foreground'
+                    }`}
                 >
                   <span className="flex items-center gap-3"><Package className="w-5 h-5" /> My Orders</span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
-                <button 
+                <button
                   onClick={() => setActiveTab('wishlist')}
-                  className={`w-full flex items-center justify-between p-4 rounded-xl transition-colors ${
-                    activeTab === 'wishlist' ? 'bg-primary/10 text-primary font-bold' : 'hover:bg-muted text-muted-foreground'
-                  }`}
+                  className={`w-full flex items-center justify-between p-4 rounded-xl transition-colors ${activeTab === 'wishlist' ? 'bg-primary/10 text-primary font-bold' : 'hover:bg-muted text-muted-foreground'
+                    }`}
                 >
                   <span className="flex items-center gap-3"><Heart className="w-5 h-5" /> Wishlist</span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
-                
+
                 {user.role === 'admin' && (
-                  <button 
+                  <button
                     onClick={() => setLocation("/admin")}
                     className="w-full flex items-center justify-between p-4 rounded-xl hover:bg-muted text-muted-foreground transition-colors mt-4 border border-dashed border-border"
                   >
@@ -82,7 +81,7 @@ export default function Profile() {
                   </button>
                 )}
 
-                <button 
+                <button
                   onClick={handleLogout}
                   className="w-full flex items-center gap-3 p-4 rounded-xl text-destructive hover:bg-destructive/10 transition-colors mt-8"
                 >
@@ -97,7 +96,7 @@ export default function Profile() {
             {activeTab === 'orders' && (
               <div className="space-y-6">
                 <h2 className="text-3xl font-serif font-bold text-foreground mb-6">Order History</h2>
-                
+
                 {ordersLoading ? (
                   <div className="p-12 text-center text-muted-foreground">Loading orders...</div>
                 ) : orders && orders.length > 0 ? (
@@ -111,14 +110,13 @@ export default function Profile() {
                           </p>
                         </div>
                         <div className="text-right">
-                          <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-2 ${
-                            order.status === 'delivered' ? 'bg-green-100 text-green-700' :
-                            order.status === 'cancelled' ? 'bg-red-100 text-red-700' :
-                            'bg-yellow-100 text-yellow-700'
-                          }`}>
+                          <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-2 ${order.status === 'delivered' ? 'bg-green-100 text-green-700' :
+                              order.status === 'cancelled' ? 'bg-red-100 text-red-700' :
+                                'bg-yellow-100 text-yellow-700'
+                            }`}>
                             {order.status}
                           </span>
-                          <p className="font-bold text-lg text-foreground">${Number(order.totalAmount).toFixed(2)}</p>
+                          <p className="font-bold text-lg text-foreground">{formatCurrency(order.totalAmount)}</p>
                         </div>
                       </div>
 
@@ -133,7 +131,7 @@ export default function Profile() {
                               <p className="text-sm text-muted-foreground">Qty: {item.quantity}</p>
                             </div>
                             <div className="font-medium text-foreground">
-                              ${Number(item.price).toFixed(2)}
+                              {formatCurrency(item.price)}
                             </div>
                           </div>
                         ))}
@@ -156,7 +154,7 @@ export default function Profile() {
             {activeTab === 'wishlist' && (
               <div>
                 <h2 className="text-3xl font-serif font-bold text-foreground mb-6">Your Wishlist</h2>
-                
+
                 {wishlistLoading ? (
                   <div className="p-12 text-center text-muted-foreground">Loading wishlist...</div>
                 ) : wishlist && wishlist.length > 0 ? (

@@ -3,10 +3,10 @@ import { Heart, Plus } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import type { Product } from "@shared/schema";
 import { useCart } from "@/store/use-cart";
-import { useToggleWishlist, useWishlist } from "@/hooks/use-auth"; // Reusing from auth/wishlist hooks context
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { useWishlist as useWishlistData, useToggleWishlist as useToggleWishlistData } from "@/hooks/use-wishlist";
+import { formatCurrency } from "@/lib/currency";
 
 interface ProductCardProps {
   product: Product;
@@ -45,7 +45,7 @@ export function ProductCard({ product, index }: ProductCardProps) {
       setLocation("/auth");
       return;
     }
-    
+
     toggleWishlist.mutate(product.id, {
       onSuccess: (data) => {
         toast({
@@ -64,7 +64,7 @@ export function ProductCard({ product, index }: ProductCardProps) {
     >
       <Link href={`/product/${product.id}`}>
         <div className="group relative bg-card rounded-3xl overflow-hidden shadow-sm hover:shadow-xl border border-border/30 transition-all duration-500 cursor-pointer flex flex-col h-full">
-          
+
           {/* Badges */}
           <div className="absolute top-4 left-4 z-10 flex flex-col gap-2">
             {product.isEggless && (
@@ -72,25 +72,30 @@ export function ProductCard({ product, index }: ProductCardProps) {
                 Eggless
               </span>
             )}
+            {product.isOutOfStock && (
+              <span className="bg-red-500 text-white text-[10px] font-bold px-3 py-1.5 rounded-full uppercase tracking-wider shadow-md">
+                Sold Out
+              </span>
+            )}
           </div>
 
-          <button 
+          <button
             onClick={handleWishlist}
             className="absolute top-4 right-4 z-10 p-2.5 rounded-full bg-white/90 backdrop-blur-sm shadow-sm hover:bg-primary/20 transition-colors"
           >
-            <Heart 
-              className={`w-4 h-4 transition-colors ${isWishlisted ? 'fill-primary text-primary' : 'text-muted-foreground'}`} 
+            <Heart
+              className={`w-4 h-4 transition-colors ${isWishlisted ? 'fill-primary text-primary' : 'text-muted-foreground'}`}
             />
           </button>
 
           {/* Image Container */}
-          <div className="relative aspect-[4/3] overflow-hidden bg-muted">
-            <motion.img 
-              whileHover={{ scale: 1.05 }}
+          <div className="relative aspect-square overflow-hidden bg-muted rounded-xl">
+            <motion.img
+              whileHover={!product.isOutOfStock ? { scale: 1.05 } : {}}
               transition={{ duration: 0.6, ease: "easeOut" }}
-              src={product.imageUrl} 
-              alt={product.name}
-              className="w-full h-full object-cover"
+              src={product.imageUrl}
+              alt={`${product.flavor} ${product.category} Cake from VelvetVibe Bakery`}
+              className={`w-full h-full object-cover rounded-xl ${product.isOutOfStock ? 'grayscale opacity-60' : ''}`}
             />
           </div>
 
@@ -105,18 +110,22 @@ export function ProductCard({ product, index }: ProductCardProps) {
             <p className="text-sm text-muted-foreground line-clamp-2 mb-4 flex-1">
               {product.description}
             </p>
-            
+
             <div className="flex items-end justify-between mt-auto pt-4 border-t border-border/50">
               <div>
                 <p className="text-xs text-muted-foreground mb-1">{product.weight}</p>
                 <p className="text-xl font-bold text-foreground">
-                  ${Number(product.price).toFixed(2)}
+                  {formatCurrency(product.price)}
                 </p>
               </div>
-              
-              <button 
+
+              <button
                 onClick={handleAddToCart}
-                className="w-12 h-12 rounded-full bg-foreground text-background flex items-center justify-center hover:bg-primary hover:text-primary-foreground hover:shadow-lg hover:-translate-y-1 transition-all duration-300"
+                disabled={product.isOutOfStock}
+                className={`w-12 h-12 rounded-full flex items-center justify-center transition-all duration-300 ${product.isOutOfStock
+                  ? 'bg-muted text-muted-foreground cursor-not-allowed'
+                  : 'bg-foreground text-background hover:bg-primary hover:text-primary-foreground hover:shadow-lg hover:-translate-y-1'
+                  }`}
               >
                 <Plus className="w-6 h-6" />
               </button>

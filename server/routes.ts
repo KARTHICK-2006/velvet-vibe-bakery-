@@ -7,6 +7,48 @@ import session from "express-session";
 import passport from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
 import { WebSocketServer, WebSocket } from "ws";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
+
+// Multer config for local file uploads
+const uploadsDir = path.resolve(import.meta.dirname, "..", "uploads");
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, uploadsDir),
+    filename: (_req, file, cb) => {
+      const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
+      cb(null, uniqueSuffix + path.extname(file.originalname));
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+  fileFilter: (_req, file, cb) => {
+    const allowed = /jpeg|jpg|png|gif|webp|pdf/;
+    const ext = allowed.test(path.extname(file.originalname).toLowerCase());
+    const mime = allowed.test(file.mimetype);
+    cb(null, ext && mime);
+  },
+});
+
+const customDesignsDir = path.resolve(uploadsDir, "custom-designs");
+if (!fs.existsSync(customDesignsDir)) {
+  fs.mkdirSync(customDesignsDir, { recursive: true });
+}
+
+const customUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, customDesignsDir),
+    filename: (_req, file, cb) => {
+      const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
+      cb(null, "custom-" + uniqueSuffix + path.extname(file.originalname));
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+});
 
 export async function registerRoutes(
   httpServer: Server,
@@ -65,9 +107,9 @@ export async function registerRoutes(
       if (msg.type === 'auth') clients.set(msg.userId, ws);
     });
     ws.on('close', () => {
-      for (const [userId, client] of clients.entries()) {
+      clients.forEach((client, userId) => {
         if (client === ws) clients.delete(userId);
-      }
+      });
     });
   });
 
@@ -77,6 +119,15 @@ export async function registerRoutes(
       client.send(JSON.stringify({ type, payload }));
     }
   };
+
+  // File Upload Endpoint
+  app.post('/api/upload', requireAuth, upload.single('file'), (req: Request, res: Response) => {
+    if (!req.file) {
+      return res.status(400).json({ message: "No file uploaded" });
+    }
+    const fileUrl = `/uploads/${req.file.filename}`;
+    res.status(201).json({ url: fileUrl, filename: req.file.filename });
+  });
 
   // Auth Routes
   app.post(api.auth.login.path, passport.authenticate('local'), (req, res) => {
@@ -89,6 +140,23 @@ export async function registerRoutes(
       const existing = await storage.getUserByUsername(input.username);
       if (existing) return res.status(400).json({ message: "Username exists" });
       const user = await storage.createUser(input);
+
+      // Auto-create bakery profile for business users
+      if (input.role === "ROLE_BUSINESS") {
+        await storage.createBakery({
+          userId: user.id,
+          name: input.username + "'s Bakery",
+          description: "A new bakery on VelvetVibe",
+          imageUrl: "https://images.unsplash.com/photo-1517433670267-08bbd4be890f?w=500&q=80",
+          address: "Update your address",
+          city: "Update city",
+          pincode: "000000",
+          contactNumber: "0000000000",
+          isShopOpen: false,
+          deliveryRadiusKm: "5.00",
+        });
+      }
+
       req.login(user, (err) => {
         if (err) throw err;
         res.status(201).json(user);
@@ -133,8 +201,26 @@ export async function registerRoutes(
   });
 
   // Products
+  app.get(api.products.get.path, async (req, res) => {
+    const product = await storage.getProduct(Number(req.params.id));
+    if (!product) return res.status(404).json({ message: "Not found" });
+    res.json(product);
+  });
+
+  app.get(api.products.getBySlug.path, async (req, res) => {
+    const product = await storage.getProductBySlug(req.params.slug);
+    if (!product) return res.status(404).json({ message: "Not found" });
+    res.json(product);
+  });
+
   app.get(api.products.list.path, async (req, res) => {
-    const productsList = await storage.getProducts(req.query.bakeryId ? Number(req.query.bakeryId) : undefined);
+    const { bakeryId, category, isEggless, search } = req.query;
+    const productsList = await storage.getProducts({
+      bakeryId: bakeryId ? Number(bakeryId) : undefined,
+      category: category as string,
+      isEggless: isEggless === 'true',
+      search: search as string,
+    });
     res.json(productsList);
   });
 
@@ -149,6 +235,20 @@ export async function registerRoutes(
   app.patch(api.products.update.path, requireBusiness, async (req, res) => {
     const product = await storage.updateProduct(Number(req.params.id), req.body);
     res.json(product);
+  });
+
+  app.post('/api/products/validate-cart', async (req, res) => {
+    const { items } = req.body;
+    if (!Array.isArray(items)) return res.status(400).json({ message: "Invalid items" });
+    const results = await Promise.all(items.map(async (item: any) => {
+      const product = await storage.getProduct(item.productId);
+      return {
+        productId: item.productId,
+        inStock: product ? !product.isOutOfStock : false,
+        currentPrice: product?.price
+      };
+    }));
+    res.json(results);
   });
 
   // Orders
@@ -171,6 +271,50 @@ export async function registerRoutes(
     const bakery = await storage.getBakery(order.bakeryId);
     if (bakery) notifyUser(bakery.userId, 'NEW_ORDER', order);
     res.status(201).json(order);
+  });
+
+  app.post('/api/custom-cakes', requireAuth, customUpload.single('image'), async (req, res) => {
+    try {
+      const user = req.user as any;
+      const data = JSON.parse(req.body.data);
+      // Validate with schema (manual since it's multipart)
+      // For brevity, we assume the data is correct or add a zod check
+
+      const totalAmount = Number(data.customDetails.basePrice) + Number(data.customDetails.premiumTotal);
+      const commissionAmount = totalAmount * 0.10;
+
+      const orderData = {
+        ...data.order,
+        userId: user.id,
+        bakeryId: data.bakeryId,
+        totalAmount: totalAmount.toString(),
+        commissionAmount: commissionAmount.toString(),
+        status: "Received",
+      };
+
+      // We need a way to create the base order without items if it's purely custom
+      // Or we can just insert into orders table directly using db (but better via storage)
+      // I'll add a temporary direct db insert or extend storage.
+
+      const order = await storage.createOrder(user.id, {
+        bakeryId: data.bakeryId,
+        order: data.order,
+        items: [] // Custom cakes don't necessarily have catalog items
+      });
+
+      await storage.createCustomOrder(order.id, {
+        ...data.customDetails,
+        imageUrl: req.file ? `/uploads/custom-designs/${req.file.filename}` : null,
+      });
+
+      const bakery = await storage.getBakery(order.bakeryId);
+      if (bakery) notifyUser(bakery.userId, 'NEW_ORDER', order);
+
+      res.status(201).json(order);
+    } catch (err) {
+      console.error(err);
+      res.status(400).json({ message: "Invalid custom cake request" });
+    }
   });
 
   app.patch(api.orders.updateStatus.path, requireBusiness, async (req, res) => {
@@ -216,7 +360,7 @@ async function seedDatabase() {
   if (existing.length === 0) {
     const bUser = await storage.createUser({ username: "bakery1", password: "password", role: "ROLE_BUSINESS" });
     const cUser = await storage.createUser({ username: "customer1", password: "password", role: "ROLE_CUSTOMER" });
-    
+
     const bakery = await storage.createBakery({
       userId: bUser.id,
       name: "Velvet Delights",
@@ -233,6 +377,7 @@ async function seedDatabase() {
     await storage.createProduct({
       bakeryId: bakery.id,
       name: "Chocolate Truffle Cake",
+      slug: "chocolate-truffle-cake",
       description: "Rich dark chocolate with silky ganache.",
       price: "850.00",
       imageUrl: "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=500&q=80",

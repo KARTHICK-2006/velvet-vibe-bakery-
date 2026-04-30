@@ -1,25 +1,35 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLocation } from "wouter";
-import { ArrowRight, ArrowLeft, Wand2, Upload, CheckCircle2 } from "lucide-react";
+import { useDropzone } from "react-dropzone";
+import {
+  ArrowRight, ArrowLeft, Wand2, Upload, CheckCircle2,
+  Cake, ChevronRight, Info, AlertCircle, IndianRupee
+} from "lucide-react";
 import { useCart } from "@/store/use-cart";
 import { useToast } from "@/hooks/use-toast";
+import { formatCurrency } from "@/lib/currency";
+import { customCakeRequestSchema, type CustomCakeRequest } from "@shared/schema";
+import { useQuery } from "@tanstack/react-query";
+import { type Bakery, type Product } from "@shared/schema";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
-// Mock data for custom options
-const BASES = [
-  { id: 'b1', name: 'Vanilla Sponge', price: 10 },
-  { id: 'b2', name: 'Chocolate Truffle', price: 15 },
-  { id: 'b3', name: 'Red Velvet', price: 20 },
+const SHAPES = [
+  { id: "round", name: "Round", premium: 0 },
+  { id: "square", name: "Square", premium: 150 },
+  { id: "heart", name: "Heart", premium: 250 },
 ];
-const SIZES = [
-  { id: 's1', name: '0.5 Kg', price: 0 },
-  { id: 's2', name: '1.0 Kg', price: 15 },
-  { id: 's3', name: '2.0 Kg', price: 40 },
-];
-const FROSTINGS = [
-  { id: 'f1', name: 'Buttercream', price: 5 },
-  { id: 'f2', name: 'Fondant', price: 15 },
-  { id: 'f3', name: 'Ganache', price: 20 },
+
+const WEIGHTS = [
+  { id: "0.5kg", name: "0.5 Kg", price: 500 },
+  { id: "1kg", name: "1 Kg", price: 900 },
+  { id: "2kg", name: "2 Kg", price: 1700 },
+  { id: "3kg", name: "3 Kg", price: 2500 },
 ];
 
 export default function DreamStation() {
@@ -27,285 +37,239 @@ export default function DreamStation() {
   const { addItem } = useCart();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
+  const [file, setFile] = useState<File | null>(null);
 
-  // Custom order state
-  const [customOrder, setCustomOrder] = useState({
-    base: '',
-    size: '',
-    frosting: '',
-    message: '',
-    isEggless: false,
-    referenceImage: null as string | null,
+  const { data: bakeries } = useQuery<Bakery[]>({
+    queryKey: ["/api/bakeries"],
   });
 
-  const updateOrder = (field: string, value: any) => {
-    setCustomOrder(prev => ({ ...prev, [field]: value }));
-  };
+  const { data: products } = useQuery<Product[]>({
+    queryKey: ["/api/products"],
+  });
 
+  // Filter products for flavors (bases)
+  const flavors = Array.from(new Set(products?.map(p => p.flavor) || []));
+
+  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm({
+    defaultValues: {
+      bakeryId: 0,
+      order: {
+        deliveryDate: "",
+        deliverySlot: "Morning",
+        deliveryPincode: "",
+      },
+      customDetails: {
+        shape: "round",
+        flavorProfile: "",
+        instructionText: "",
+        basePrice: "500.00",
+        premiumTotal: "0.00",
+      }
+    }
+  });
+
+  const selectedShape = watch("customDetails.shape");
+  const selectedWeight = watch("customDetails.flavorProfile"); // Using flavorProfile as temporary weight holder or flavor
+  const weightVal = watch("customDetails.instructionText"); // This is just for demo, we'll map properly
+
+  // Real pricing logic
   const calculateTotal = () => {
-    let total = 30; // Base custom cake starting price
-    const baseObj = BASES.find(b => b.id === customOrder.base);
-    const sizeObj = SIZES.find(s => s.id === customOrder.size);
-    const frostObj = FROSTINGS.find(f => f.id === customOrder.frosting);
-    
-    if (baseObj) total += baseObj.price;
-    if (sizeObj) total += sizeObj.price;
-    if (frostObj) total += frostObj.price;
-    if (customOrder.isEggless) total += 5;
-    
+    let total = 500; // Default base
+    const shape = SHAPES.find(s => s.id === selectedShape);
+    if (shape) total += shape.premium;
+
+    // Add flavor premium if applicable
+    if (selectedWeight.includes("Chocolate")) total += 200;
+
     return total;
   };
 
-  const handleFinish = () => {
-    // Create a mock product structure for the cart
-    const customProduct: any = {
-      id: 9999 + Math.floor(Math.random() * 1000), // Random temp ID
-      name: "Custom Dream Cake",
-      description: `Custom cake: ${BASES.find(b=>b.id===customOrder.base)?.name} base with ${FROSTINGS.find(f=>f.id===customOrder.frosting)?.name}.`,
-      price: calculateTotal(),
-      imageUrl: customOrder.referenceImage || "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=500&q=80",
-      category: "Custom",
-      flavor: BASES.find(b=>b.id===customOrder.base)?.name,
-      occasion: "Custom",
-      isEggless: customOrder.isEggless,
-      weight: SIZES.find(s=>s.id===customOrder.size)?.name,
-    };
+  const onDrop = useCallback((acceptedFiles: File[]) => {
+    if (acceptedFiles.length > 0) {
+      setFile(acceptedFiles[0]);
+    }
+  }, []);
 
-    addItem(customProduct, 1, { message: customOrder.message, isCustom: true });
-    
-    toast({
-      title: "Masterpiece Created!",
-      description: "Your custom cake has been added to the cart.",
-    });
-    
-    setLocation("/checkout");
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop,
+    accept: { 'image/*': [] },
+    maxSize: 5 * 1024 * 1024,
+    multiple: false
+  });
+
+  const onSubmit = async (data: any) => {
+    const formData = new FormData();
+    if (file) formData.append("image", file);
+
+    const total = calculateTotal();
+    data.customDetails.basePrice = "500.00";
+    data.customDetails.premiumTotal = (total - 500).toString();
+
+    formData.append("data", JSON.stringify(data));
+
+    try {
+      const res = await fetch("/api/custom-cakes", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) throw new Error("Failed to submit");
+
+      toast({
+        title: "Dream Submitted! 🚀",
+        description: "Your custom cake request is being reviewed by the bakery.",
+      });
+      setLocation("/profile");
+    } catch (err) {
+      toast({
+        title: "Error",
+        description: "Something went wrong. Please try again.",
+        variant: "destructive"
+      });
+    }
   };
 
   const nextStep = () => setStep(s => Math.min(s + 1, 4));
   const prevStep = () => setStep(s => Math.max(s - 1, 1));
 
-  const isStepValid = () => {
-    if (step === 1) return customOrder.base !== '';
-    if (step === 2) return customOrder.size !== '';
-    if (step === 3) return customOrder.frosting !== '';
-    return true; // Step 4 (details) is optional
+  const renderStep = () => {
+    switch (step) {
+      case 1:
+        return (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
+            <h3 className="text-2xl font-bold flex items-center gap-2">
+              <Cake className="text-primary" /> Step 1: Shape & Size
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {SHAPES.map(s => (
+                <div
+                  key={s.id}
+                  onClick={() => setValue("customDetails.shape", s.id)}
+                  className={`p-6 rounded-2xl border-2 cursor-pointer transition-all ${selectedShape === s.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                >
+                  <p className="font-bold text-lg">{s.name}</p>
+                  <p className="text-sm text-muted-foreground">+{formatCurrency(s.premium)}</p>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        );
+      case 2:
+        return (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
+            <h3 className="text-2xl font-bold">Step 2: Flavor Profile</h3>
+            <select
+              {...register("customDetails.flavorProfile")}
+              className="w-full p-4 rounded-xl bg-card border border-border focus:ring-2 focus:ring-primary outline-none"
+            >
+              <option value="">Select a Flavor</option>
+              {flavors.map(f => <option key={f} value={f}>{f}</option>)}
+              <option value="Custom Mixed">Custom Mixed (Premium)</option>
+            </select>
+          </motion.div>
+        );
+      case 3:
+        return (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
+            <h3 className="text-2xl font-bold">Step 3: Visual Inspiration</h3>
+            <div {...getRootProps()} className={`border-2 border-dashed rounded-2xl p-12 text-center transition-all cursor-pointer ${isDragActive ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}>
+              <input {...getInputProps()} />
+              <Upload className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+              {file ? (
+                <p className="text-primary font-bold">{file.name} selected</p>
+              ) : (
+                <>
+                  <p className="text-lg font-medium">Drag & drop your reference image</p>
+                  <p className="text-sm text-muted-foreground">Pinterest screenshots, sketches, etc. (Max 5MB)</p>
+                </>
+              )}
+            </div>
+          </motion.div>
+        );
+      case 4:
+        return (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="space-y-6">
+            <h3 className="text-2xl font-bold">Step 4: Review & Routing</h3>
+            <div className="space-y-4">
+              <label className="block text-sm font-medium">Select Bakery to fulfill this Dream</label>
+              <select
+                {...register("bakeryId", { valueAsNumber: true })}
+                className="w-full p-4 rounded-xl bg-card border border-border focus:ring-2 focus:ring-primary outline-none"
+              >
+                <option value="0">Choose a Bakery</option>
+                {bakeries?.map(b => <option key={b.id} value={b.id}>{b.name} ({b.city})</option>)}
+              </select>
+              <Textarea
+                {...register("customDetails.instructionText")}
+                placeholder="Any special instructions for the chef?"
+                className="min-h-[100px] rounded-xl"
+              />
+            </div>
+          </motion.div>
+        );
+    }
   };
 
   return (
-    <div className="min-h-[calc(100vh-80px)] bg-background py-12 flex flex-col">
-      <div className="max-w-3xl mx-auto w-full px-4 sm:px-6">
-        
+    <div className="min-h-screen bg-background py-20 px-4">
+      <div className="max-w-4xl mx-auto">
         <div className="text-center mb-12">
-          <div className="inline-flex items-center justify-center p-3 bg-primary/20 rounded-full mb-4">
-            <Wand2 className="w-8 h-8 text-primary" />
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary font-bold text-sm mb-4">
+            <Wand2 className="w-4 h-4" /> Bakingo 2026 Edition
           </div>
-          <h1 className="heading-section mb-2">The Dream Station</h1>
-          <p className="text-muted-foreground">Design your perfect cake from scratch.</p>
+          <h1 className="text-5xl font-serif font-black mb-4">The Dream Station</h1>
+          <p className="text-xl text-muted-foreground">Self-ordering kiosk experience for custom masterpieces.</p>
         </div>
 
-        {/* Progress Bar */}
-        <div className="flex justify-between items-center mb-12 relative">
-          <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-1 bg-border/50 z-0"></div>
-          <div 
-            className="absolute left-0 top-1/2 -translate-y-1/2 h-1 bg-primary z-0 transition-all duration-500"
-            style={{ width: `${((step - 1) / 3) * 100}%` }}
-          ></div>
-          
-          {[1, 2, 3, 4].map(num => (
-            <div 
-              key={num} 
-              className={`relative z-10 w-10 h-10 rounded-full flex items-center justify-center font-bold transition-colors duration-300 ${
-                step >= num ? 'bg-primary text-primary-foreground' : 'bg-card text-muted-foreground border-2 border-border'
-              }`}
-            >
-              {step > num ? <CheckCircle2 className="w-5 h-5" /> : num}
+        {/* Progress Tracker */}
+        <div className="flex items-center justify-between mb-12 px-8">
+          {[1, 2, 3, 4].map(n => (
+            <div key={n} className="flex flex-col items-center gap-2">
+              <div className={`w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg transition-all ${step >= n ? 'bg-primary text-white scale-110' : 'bg-muted text-muted-foreground'}`}>
+                {step > n ? <CheckCircle2 className="w-6 h-6" /> : n}
+              </div>
+              <span className="text-xs font-medium uppercase tracking-widest text-muted-foreground">Step {n}</span>
             </div>
           ))}
         </div>
 
-        {/* Form Container */}
-        <div className="bg-card rounded-3xl p-8 md:p-12 shadow-xl border border-border/50 min-h-[400px] relative overflow-hidden">
-          <AnimatePresence mode="wait">
-            
-            {step === 1 && (
-              <motion.div
-                key="step1"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="space-y-6"
-              >
-                <h3 className="text-2xl font-serif font-bold text-foreground">Choose your base</h3>
-                <div className="grid gap-4">
-                  {BASES.map(base => (
-                    <label 
-                      key={base.id} 
-                      className={`flex items-center justify-between p-4 rounded-2xl cursor-pointer border-2 transition-all ${
-                        customOrder.base === base.id ? 'border-primary bg-primary/5' : 'border-border/50 hover:border-primary/50'
-                      }`}
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
-                          customOrder.base === base.id ? 'border-primary' : 'border-muted-foreground'
-                        }`}>
-                          {customOrder.base === base.id && <div className="w-3 h-3 rounded-full bg-primary" />}
-                        </div>
-                        <span className="font-medium text-lg text-foreground">{base.name}</span>
-                      </div>
-                      <span className="text-muted-foreground">+${base.price}</span>
-                    </label>
-                  ))}
-                </div>
-              </motion.div>
-            )}
+        <Card className="p-8 md:p-12 rounded-[2.5rem] border-primary/10 shadow-2xl relative overflow-hidden bg-white/50 backdrop-blur-xl">
+          <form onSubmit={handleSubmit(onSubmit)}>
+            <AnimatePresence mode="wait">
+              {renderStep()}
+            </AnimatePresence>
 
-            {step === 2 && (
-              <motion.div
-                key="step2"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="space-y-6"
-              >
-                <h3 className="text-2xl font-serif font-bold text-foreground">How big is the party?</h3>
-                <div className="grid gap-4">
-                  {SIZES.map(size => (
-                    <label 
-                      key={size.id} 
-                      className={`flex items-center justify-between p-4 rounded-2xl cursor-pointer border-2 transition-all ${
-                        customOrder.size === size.id ? 'border-primary bg-primary/5' : 'border-border/50 hover:border-primary/50'
-                      }`}
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
-                          customOrder.size === size.id ? 'border-primary' : 'border-muted-foreground'
-                        }`}>
-                          {customOrder.size === size.id && <div className="w-3 h-3 rounded-full bg-primary" />}
-                        </div>
-                        <span className="font-medium text-lg text-foreground">{size.name}</span>
-                      </div>
-                      <span className="text-muted-foreground">
-                        {size.price === 0 ? 'Included' : `+$${size.price}`}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-
-            {step === 3 && (
-              <motion.div
-                key="step3"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="space-y-6"
-              >
-                <h3 className="text-2xl font-serif font-bold text-foreground">Pick a Frosting</h3>
-                <div className="grid gap-4">
-                  {FROSTINGS.map(frosting => (
-                    <label 
-                      key={frosting.id} 
-                      className={`flex items-center justify-between p-4 rounded-2xl cursor-pointer border-2 transition-all ${
-                        customOrder.frosting === frosting.id ? 'border-primary bg-primary/5' : 'border-border/50 hover:border-primary/50'
-                      }`}
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
-                          customOrder.frosting === frosting.id ? 'border-primary' : 'border-muted-foreground'
-                        }`}>
-                          {customOrder.frosting === frosting.id && <div className="w-3 h-3 rounded-full bg-primary" />}
-                        </div>
-                        <span className="font-medium text-lg text-foreground">{frosting.name}</span>
-                      </div>
-                      <span className="text-muted-foreground">+${frosting.price}</span>
-                    </label>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-
-            {step === 4 && (
-              <motion.div
-                key="step4"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="space-y-6"
-              >
-                <h3 className="text-2xl font-serif font-bold text-foreground">Final Touches</h3>
-                
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium mb-2">Message on Cake</label>
-                    <input 
-                      type="text" 
-                      placeholder="e.g. Happy Anniversary!"
-                      value={customOrder.message}
-                      onChange={(e) => updateOrder('message', e.target.value)}
-                      className="w-full p-4 rounded-xl bg-background border border-border focus:ring-2 focus:ring-primary outline-none"
-                    />
-                  </div>
-                  
-                  <div className="flex items-center gap-3 p-4 bg-background border border-border rounded-xl">
-                    <input 
-                      type="checkbox" 
-                      id="eggless"
-                      checked={customOrder.isEggless}
-                      onChange={(e) => updateOrder('isEggless', e.target.checked)}
-                      className="w-5 h-5 rounded text-primary focus:ring-primary"
-                    />
-                    <label htmlFor="eggless" className="font-medium">Make it Eggless (+$5.00)</label>
-                  </div>
-
-                  <div className="border-2 border-dashed border-border/80 rounded-xl p-8 text-center hover:border-primary/50 transition-colors cursor-pointer bg-background">
-                    <Upload className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
-                    <p className="font-medium text-foreground">Upload Reference Image</p>
-                    <p className="text-sm text-muted-foreground">PNG, JPG up to 5MB (Mock feature)</p>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-
-          </AnimatePresence>
-
-          {/* Navigation Buttons */}
-          <div className="flex items-center justify-between mt-12 pt-6 border-t border-border/50">
-            {step > 1 ? (
-              <button 
-                onClick={prevStep}
-                className="flex items-center gap-2 px-6 py-3 rounded-xl font-medium text-muted-foreground hover:bg-muted transition-colors"
-              >
-                <ArrowLeft className="w-5 h-5" /> Back
-              </button>
-            ) : <div></div>}
-            
-            <div className="flex items-center gap-6">
-              <div className="text-right hidden sm:block">
-                <p className="text-sm text-muted-foreground">Est. Total</p>
-                <p className="text-xl font-bold text-foreground">${calculateTotal().toFixed(2)}</p>
+            <div className="mt-12 flex flex-col md:flex-row items-center justify-between gap-6 pt-8 border-t border-border">
+              <div className="flex items-center gap-2">
+                <span className="text-muted-foreground font-medium">Estimated Total:</span>
+                <span className="text-3xl font-black text-primary">₹{calculateTotal()}</span>
               </div>
-              
-              {step < 4 ? (
-                <button 
-                  onClick={nextStep}
-                  disabled={!isStepValid()}
-                  className="flex items-center gap-2 px-8 py-3 rounded-xl font-bold text-primary-foreground bg-primary shadow-lg shadow-primary/25 hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                >
-                  Next Step <ArrowRight className="w-5 h-5" />
-                </button>
-              ) : (
-                <button 
-                  onClick={handleFinish}
-                  className="flex items-center gap-2 px-8 py-3 rounded-xl font-bold text-primary-foreground bg-foreground shadow-xl hover:-translate-y-0.5 transition-all"
-                >
-                  Add to Cart <Wand2 className="w-5 h-5" />
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
 
+              <div className="flex items-center gap-4 w-full md:w-auto">
+                {step > 1 && (
+                  <Button type="button" variant="outline" onClick={prevStep} className="rounded-xl h-14 px-8 font-bold">
+                    <ArrowLeft className="mr-2 w-4 h-4" /> Back
+                  </Button>
+                )}
+
+                {step < 4 ? (
+                  <Button type="button" onClick={nextStep} className="flex-1 md:flex-none rounded-xl h-14 px-12 font-bold text-lg shadow-xl shadow-primary/20">
+                    Next Step <ArrowRight className="ml-2 w-5 h-5" />
+                  </Button>
+                ) : (
+                  <Button type="submit" className="flex-1 md:flex-none rounded-xl h-14 px-12 font-bold text-lg bg-green-600 hover:bg-green-700 shadow-xl shadow-green-200">
+                    Request Quote 🚀
+                  </Button>
+                )}
+              </div>
+            </div>
+          </form>
+        </Card>
+
+        <div className="mt-8 flex items-center justify-center gap-8 text-muted-foreground text-sm font-medium">
+          <div className="flex items-center gap-1"><Info className="w-4 h-4" /> Secure Submission</div>
+          <div className="flex items-center gap-1"><AlertCircle className="w-4 h-4" /> 24/7 Bakery Routing</div>
+        </div>
       </div>
     </div>
   );

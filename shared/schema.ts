@@ -30,6 +30,7 @@ export const products = pgTable("products", {
   id: serial("id").primaryKey(),
   bakeryId: integer("bakery_id").notNull().references(() => bakeries.id),
   name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
   description: text("description").notNull(),
   price: decimal("price", { precision: 10, scale: 2 }).notNull(),
   imageUrl: text("image_url").notNull(),
@@ -40,6 +41,7 @@ export const products = pgTable("products", {
   weight: text("weight").notNull(),
   isOutOfStock: boolean("is_out_of_stock").notNull().default(false),
 });
+
 
 export const orders = pgTable("orders", {
   id: serial("id").primaryKey(),
@@ -53,6 +55,17 @@ export const orders = pgTable("orders", {
   deliveryPincode: text("delivery_pincode").notNull(),
   referenceImage: text("reference_image"),
   createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const customOrders = pgTable("custom_orders", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => orders.id),
+  shape: text("shape").notNull(),
+  flavorProfile: text("flavor_profile").notNull(),
+  instructionText: text("instruction_text"),
+  imageUrl: text("image_url"),
+  basePrice: decimal("base_price", { precision: 10, scale: 2 }).notNull(),
+  premiumTotal: decimal("premium_total", { precision: 10, scale: 2 }).notNull(),
 });
 
 export const orderItems = pgTable("order_items", {
@@ -97,6 +110,7 @@ export const insertOrderItemSchema = createInsertSchema(orderItems).omit({ id: t
 export const insertReviewSchema = createInsertSchema(reviews).omit({ id: true, createdAt: true });
 export const insertMessageSchema = createInsertSchema(messages).omit({ id: true, createdAt: true });
 export const insertWishlistSchema = createInsertSchema(wishlists).omit({ id: true });
+export const insertCustomOrderSchema = createInsertSchema(customOrders).omit({ id: true });
 
 // Types
 export type User = typeof users.$inferSelect;
@@ -115,6 +129,8 @@ export type Message = typeof messages.$inferSelect;
 export type InsertMessage = z.infer<typeof insertMessageSchema>;
 export type Wishlist = typeof wishlists.$inferSelect;
 export type InsertWishlist = z.infer<typeof insertWishlistSchema>;
+export type CustomOrder = typeof customOrders.$inferSelect;
+export type InsertCustomOrder = z.infer<typeof insertCustomOrderSchema>;
 
 // Complex Request/Response schemas
 export const checkoutRequestSchema = z.object({
@@ -124,8 +140,16 @@ export const checkoutRequestSchema = z.object({
 });
 export type CheckoutRequest = z.infer<typeof checkoutRequestSchema>;
 
-export type OrderWithItems = Order & { 
+export type OrderWithItems = Order & {
   items: (OrderItem & { product: Product })[],
   bakery: Bakery,
-  user: User
+  user: User,
+  customOrder?: CustomOrder
 };
+
+export const customCakeRequestSchema = z.object({
+  bakeryId: z.number(),
+  order: insertOrderSchema.omit({ userId: true, bakeryId: true, totalAmount: true, commissionAmount: true }),
+  customDetails: insertCustomOrderSchema.omit({ orderId: true }),
+});
+export type CustomCakeRequest = z.infer<typeof customCakeRequestSchema>;
